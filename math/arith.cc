@@ -3,6 +3,7 @@
 namespace math {
 
 // Adding a comment.
+// Adding a 2nd comment.
 
 int Add(int a, int b) { return a + b; }
 
