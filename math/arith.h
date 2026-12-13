@@ -8,4 +8,7 @@ int Power(int base, int exponent);
 
 int Negate(int a);
 
-}  // namespace math
+// Limits value to the range [lo, hi].
+int Clamp(int value, int lo, int hi);
+
+} // namespace math
