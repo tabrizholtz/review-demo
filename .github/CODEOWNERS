@@ -1,0 +1,6 @@
+# GENERATED from OWNERS files by tools/owners/gen_codeowners.sh. Do not edit.
+* @tabrizholtz
+/app/ @tabrizholtz
+/geometry/ @tabrizholtz
+/math/ @tabrizholtz
+/strings/ @tabrizholtz @chrisholtz

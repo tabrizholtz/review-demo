@@ -1,0 +1,18 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+cc_library(
+    name = "shapes",
+    srcs = ["shapes.cc"],
+    hdrs = ["shapes.h"],
+    visibility = ["//visibility:public"],
+    deps = ["//math:arith"],
+)
+
+cc_test(
+    name = "shapes_test",
+    srcs = ["shapes_test.cc"],
+    deps = [
+        ":shapes",
+        "@googletest//:gtest_main",
+    ],
+)

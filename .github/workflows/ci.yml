@@ -1,0 +1,126 @@
+# Change-based testing: run only the cc_test targets a PR can affect.
+#
+# On a pull request, "changed" means the PR's own commits (diffed against the
+# merge base), never commits other people landed on the base branch.
+# For a PR in a stack, the base branch is the layer below, so the run shows
+# what this layer affects; a second, list-only pass shows the whole stack
+# against main.
+#
+# Results show up in two places: the run's summary page, and a comment on
+# the PR that is updated on every push.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  affected-tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write   # to post the results comment
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history, so the merge base can be found
+
+      - uses: bazel-contrib/setup-bazel@0.15.0
+        with:
+          bazelisk-cache: true
+          disk-cache: ${{ github.workflow }}
+          repository-cache: true
+
+      - name: Pick the base to diff against
+        id: base
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            mb="$(git merge-base origin/${{ github.base_ref }} HEAD)"
+            echo "ref=$mb" >> "$GITHUB_OUTPUT"
+            echo "label=${{ github.base_ref }} (merge base ${mb:0:7})" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            echo "ref=${{ github.event.before }}" >> "$GITHUB_OUTPUT"
+            echo "label=previous main (${{ github.event.before }})" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Select affected tests
+        id: select
+        run: |
+          set -o pipefail
+          if [ -n "${{ steps.base.outputs.ref }}" ]; then
+            tools/affected_tests.sh --list "${{ steps.base.outputs.ref }}" 2>&1 | tee $RUNNER_TEMP/select.txt
+            # grep finds nothing when no test is affected: that is a pass, not an error.
+            targets="$( { grep -E '^  //' $RUNNER_TEMP/select.txt || true; } | sed 's/^  //' | tr '\n' ' ' | sed 's/ $//')"
+          else
+            echo "No base to compare against: selecting every test." | tee $RUNNER_TEMP/select.txt
+            targets="$(bazel query --noshow_progress 'kind(cc_test, //...)' | tr '\n' ' ' | sed 's/ $//')"
+          fi
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
+      # The step's name is the exact command, e.g.
+      #   bazel test //app:report_test //strings:text_test
+      # Expand it in the run log to see Bazel's output and each test's output.
+      - name: bazel test ${{ steps.select.outputs.targets || '(no affected tests)' }}
+        if: steps.select.outputs.targets != ''
+        run: |
+          set -o pipefail
+          bazel test --test_output=all ${{ steps.select.outputs.targets }} 2>&1 | tee $RUNNER_TEMP/out.txt
+
+      # Bazel writes each test's log to bazel-testlogs/<pkg>/<test>/test.log
+      # (plus test.xml in JUnit format) on the VM. Save them with the run,
+      # since the VM is deleted when the job ends.
+      - name: Save the test logs
+        if: always() && steps.select.outputs.targets != ''
+        run: |
+          mkdir -p "$RUNNER_TEMP/testlogs"
+          cd bazel-testlogs
+          find -L . \( -name test.log -o -name test.xml \) -exec cp --parents {} "$RUNNER_TEMP/testlogs/" \;
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.select.outputs.targets != ''
+        with:
+          name: bazel-test-logs
+          path: ${{ runner.temp }}/testlogs
+          if-no-files-found: ignore
+
+      - name: Build the report
+        if: always()
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          touch $RUNNER_TEMP/out.txt
+          cat $RUNNER_TEMP/select.txt $RUNNER_TEMP/out.txt > $RUNNER_TEMP/combined.txt
+          bazel query --noshow_progress 'kind(cc_test, //...)' > $RUNNER_TEMP/all.txt
+          tools/ci/report.sh $RUNNER_TEMP/combined.txt $RUNNER_TEMP/all.txt "${{ steps.base.outputs.label || 'nothing: ran every test' }}" > $RUNNER_TEMP/report.md
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ "${{ github.base_ref }}" != "main" ]; then
+            {
+              echo
+              echo "**Whole stack against main** (listed, not run):"
+              echo '```'
+              tools/affected_tests.sh --list "$(git merge-base origin/main HEAD)" | grep -E '^  //|Nothing to' || true
+              echo '```'
+            } >> $RUNNER_TEMP/report.md
+          fi
+          cat $RUNNER_TEMP/report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post the report on the PR
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          id="$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+                 --jq '.[] | select(.body | startswith("<!-- change-based-test-report -->")) | .id' | head -1)"
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@$RUNNER_TEMP/report.md > /dev/null
+          else
+            gh pr comment "$PR" --repo "$REPO" --body-file $RUNNER_TEMP/report.md
+          fi
+
+  owners-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: CODEOWNERS matches the OWNERS files
+        run: tools/owners/gen_codeowners.sh --check

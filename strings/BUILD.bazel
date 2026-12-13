@@ -1,0 +1,18 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# Independent of //math and //geometry: changes to them should never run text_test.
+cc_library(
+    name = "text",
+    srcs = ["text.cc"],
+    hdrs = ["text.h"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "text_test",
+    srcs = ["text_test.cc"],
+    deps = [
+        ":text",
+        "@googletest//:gtest_main",
+    ],
+)
