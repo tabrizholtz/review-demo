@@ -10,3 +10,9 @@ TEST(ArithTest, Power) {
   EXPECT_EQ(math::Power(2, 10), 1024);
   EXPECT_EQ(math::Power(7, 0), 1);
 }
+
+TEST(ArithTest, Clamp) {
+  EXPECT_EQ(math::Clamp(5, 0, 10), 5);
+  EXPECT_EQ(math::Clamp(-3, 0, 10), 0);
+  EXPECT_EQ(math::Clamp(42, 0, 10), 10);
+}
