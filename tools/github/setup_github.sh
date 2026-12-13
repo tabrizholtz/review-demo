@@ -3,11 +3,13 @@
 # One-time GitHub setup for the review demo. Run on your Mac from the repo root
 # after `gh auth login` (as the author account):
 #
-#   tools/github/setup_github.sh <repo-name> [--solo]
+#   tools/github/setup_github.sh <repo-name> [--solo] [--reviewer LOGIN]
 #
 #   --solo  you are the only account: PRs are still required, but need no
 #           approval (GitHub never lets you approve your own PR). Rerun
 #           without --solo once other owners have accepted their invites.
+#   --reviewer LOGIN  also invite LOGIN as a collaborator: the account that
+#           plays the reviewer in the demo (it is not an owner of anything).
 #
 # Run tools/owners/set_owners.sh first so the OWNERS files hold real logins.
 #
@@ -23,9 +25,17 @@
 # Safe to rerun.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-NAME="${1:?usage: setup_github.sh <repo-name> [--solo]}"
-APPROVALS=1; OWNER_REVIEW=true
-if [ "${2:-}" = "--solo" ]; then APPROVALS=0; OWNER_REVIEW=false; fi
+NAME="${1:?usage: setup_github.sh <repo-name> [--solo] [--reviewer LOGIN]}"
+shift
+APPROVALS=1; OWNER_REVIEW=true; REVIEWER=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --solo) APPROVALS=0; OWNER_REVIEW=false ;;
+    --reviewer) REVIEWER="${2:?--reviewer needs a login}"; shift ;;
+    *) echo "unknown option: $1" >&2; exit 1 ;;
+  esac
+  shift
+done
 OWNER="$(gh api user -q .login)"
 REPO="$OWNER/$NAME"
 source tools/github/lib.sh
@@ -53,7 +63,7 @@ gh api -X PATCH "repos/$REPO" \
   -F delete_branch_on_merge=true -F allow_auto_merge=true >/dev/null
 
 echo "== Owner collaborators"
-for login in $OWNER_LOGINS; do
+for login in $OWNER_LOGINS $REVIEWER; do
   echo "   inviting $login"
   gh api -X PUT "repos/$REPO/collaborators/$login" -f permission=push >/dev/null || \
     echo "   (could not invite $login; check the login and add them under Settings > Collaborators)"
