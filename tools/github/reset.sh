@@ -4,7 +4,9 @@
 #   - closes every open PR and deletes its branch
 #   - deletes every other remote branch except main
 #   - moves main back to the `demo-start` tag (main protection paused briefly)
-#   - resets your local main to match
+#   - WARNING: discards uncommitted changes in your local checkout
+#   - resets your local main to match, and deletes local demo/* branches
+#     and gh stack's records of the old stack
 #
 #   tools/github/reset.sh
 set -euo pipefail
@@ -30,4 +32,10 @@ set_enforcement active
 git fetch -q --prune origin
 git checkout -q main
 git reset -q --hard origin/main
-echo "Reset done. Local stack branches were left alone; delete them with: git branch -D <name>"
+
+# Local leftovers: the demo's branches and gh stack's records of the old stack.
+for b in $(git for-each-ref --format='%(refname:short)' 'refs/heads/demo/*'); do
+  git branch -D "$b"
+done
+rm -rf .git/gh-stack .git/gh-stack.lock .git/gh-stack-operation.lock .git/downmerge-old-home
+echo "Reset done: GitHub and your local main are back at demo-start."
