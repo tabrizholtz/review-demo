@@ -8,7 +8,9 @@
 #   layer 3  app       FormatClampedAreaReport() tests: report
 #
 # Usage (from the repo root):
-#   tools/demo/stack.sh build     # create all 3 layers with gh stack and open the PRs
+#   tools/demo/stack.sh prepare   # create all 3 layers with gh stack and push them,
+#                                 # but don't open PRs (run `gh stack submit` live)
+#   tools/demo/stack.sh build     # prepare + open the PRs
 #   tools/demo/stack.sh layer N   # just write layer N's code change (for doing it live)
 #   tools/demo/stack.sh fix       # the reviewer's requested fix to layer 1
 #
@@ -109,7 +111,7 @@ C
 
 commit() { git add -A && git commit -qm "$1" && echo "committed: $1"; }
 
-build() {
+prepare() {
   if [ -n "$(git status --porcelain)" ]; then
     echo "Commit or stash your changes first." >&2; exit 1
   fi
@@ -121,11 +123,18 @@ build() {
   gh stack add "$B3"
   layer3; commit "app: add FormatClampedAreaReport"
   gh stack push
+  echo
+  echo "Stack is built and pushed. Next, live:  gh stack view   then   gh stack submit"
+}
+
+build() {
+  prepare
   gh stack submit
   gh stack view
 }
 
 case "${1:-}" in
+  prepare) prepare ;;
   build) build ;;
   layer) case "${2:-}" in 1) layer1 ;; 2) layer2 ;; 3) layer3 ;; *) echo "layer 1|2|3" >&2; exit 1 ;; esac ;;
   fix) fix ;;
