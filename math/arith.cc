@@ -15,6 +15,7 @@ int Power(int base, int exponent) {
 
 int Negate(int a) { return -a; }
 
+// Adding comment
 int Clamp(int value, int lo, int hi) {
   if (value < lo)
     return lo;
