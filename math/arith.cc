@@ -18,4 +18,6 @@ int Clamp(int value, int lo, int hi) {
   return value;
 }
 
+int Negate(int a) { return -a; }
+
 }  // namespace math
