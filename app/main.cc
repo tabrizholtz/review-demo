@@ -8,3 +8,4 @@ int main() {
 }
 // 112427-2: app startup tweak
 // 112427-5: app startup tweak
+// 112427-8: app startup tweak
