@@ -12,4 +12,6 @@ int Power(int base, int exponent) {
   return result;
 }
 
+int Negate(int a) { return -a; }
+
 }  // namespace math
